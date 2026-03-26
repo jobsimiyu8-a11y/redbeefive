@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RedBee — Find Service Providers Near You</title>
+<meta name="description" content="RedBee connects you with verified service providers in Kenya.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+--bg:hsl(220,15%,10%);--fg:hsl(0,0%,95%);--card:hsl(220,15%,13%);--card-fg:hsl(0,0%,95%);
+--primary:hsl(0,72%,51%);--primary-fg:hsl(0,0%,100%);--secondary:hsl(220,15%,18%);--secondary-fg:hsl(0,0%,85%);
+--muted:hsl(220,12%,16%);--muted-fg:hsl(220,10%,55%);--border:hsl(220,12%,20%);
+--destructive:hsl(0,84%,60%);--online:hsl(142,70%,49%);--verified:hsl(142,70%,49%);
+--pending:hsl(45,93%,58%);--agency:hsl(217,91%,60%);--red-glow:hsl(0,80%,58%);
+--sidebar-bg:hsl(220,15%,11%);--sidebar-fg:hsl(0,0%,85%);--sidebar-accent:hsl(220,15%,16%);
+--radius:0.5rem;
+}
+body{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--fg);min-height:100vh}
+a{color:inherit;text-decoration:none}
+button{cursor:pointer;border:none;background:none;font:inherit;color:inherit}
+input,textarea{font:inherit}
+.scrollbar-hide{-ms-overflow-style:none;scrollbar-width:none}.scrollbar-hide::-webkit-scrollbar{display:none}
+.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Layout */
+.app{min-height:100vh;display:flex;flex-direction:column}
+.sidebar{width:180px;min-width:180px;height:100vh;background:var(--sidebar-bg);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow-y:auto;position:fixed;left:0;top:0;z-index:30}
+.topbar{height:56px;background:var(--card);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 16px;position:fixed;top:0;left:180px;right:0;z-index:20}
+.main-content{margin-left:180px;margin-top:56px;min-height:calc(100vh - 56px)}
+
+/* Sidebar */
+.sidebar .user-info{padding:16px;display:flex;align-items:center;gap:12px}
+.sidebar .user-info img{width:40px;height:40px;border-radius:50%}
+.sidebar .user-info .online-dot{position:absolute;bottom:0;right:0;width:12px;height:12px;border-radius:50%;background:var(--online);border:2px solid var(--sidebar-bg)}
+.sidebar nav{flex:1;padding:0 8px}
+.sidebar .nav-item{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:8px;font-size:14px;transition:background .2s,color .2s;color:var(--sidebar-fg)}
+.sidebar .nav-item:hover{background:var(--sidebar-accent)}
+.sidebar .nav-item.active{background:var(--primary);color:var(--primary-fg);font-weight:500}
+.sidebar .section-label{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted-fg);padding:12px 12px 4px}
+.sidebar .footer{padding:12px;font-size:10px;color:var(--muted-fg)}
+
+/* TopBar */
+.topbar .logo{display:flex;align-items:center;gap:8px}
+.topbar .logo-icon{width:28px;height:28px;border-radius:6px;background:var(--primary);display:flex;align-items:center;justify-content:center;color:var(--primary-fg);font-size:12px;font-weight:700}
+.topbar .logo-text{font-size:18px;font-weight:700;color:var(--primary)}
+.topbar .top-nav{display:flex;gap:16px;margin-left:24px}
+.topbar .top-nav a{font-size:14px;color:var(--muted-fg);transition:color .2s}
+.topbar .top-nav a:hover{color:var(--fg)}
+.topbar .search-box{flex:1;max-width:400px;margin:0 16px;position:relative}
+.topbar .search-box input{width:100%;height:36px;background:var(--secondary);border-radius:18px;padding:0 16px 0 36px;font-size:14px;color:var(--fg);border:none;outline:none}
+.topbar .search-box input:focus{box-shadow:0 0 0 1px var(--primary)}
+.topbar .search-box input::placeholder{color:var(--muted-fg)}
+.topbar .search-box svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted-fg)}
+.topbar .actions{display:flex;align-items:center;gap:12px}
+.topbar .actions button{position:relative;color:var(--muted-fg)}
+.topbar .actions button:hover{color:var(--fg)}
+.topbar .badge-dot{position:absolute;top:-4px;right:-4px;width:16px;height:16px;border-radius:50%;background:var(--primary);color:var(--primary-fg);font-size:10px;display:flex;align-items:center;justify-content:center}
+.topbar .avatar{width:32px;height:32px;border-radius:50%;border:2px solid var(--border)}
+
+/* Cards */
+.card{background:var(--card);border-radius:var(--radius);padding:16px}
+.badge{font-size:10px;padding:2px 6px;border-radius:4px;font-weight:500}
+.badge-provider{background:hsl(0,72%,51%,0.2);color:var(--primary)}
+.badge-agency{background:hsl(217,91%,60%,0.2);color:var(--agency)}
+.badge-verified{background:hsl(142,70%,49%,0.2);color:var(--verified)}
+
+/* Buttons */
+.btn{padding:8px 16px;border-radius:8px;font-size:14px;font-weight:500;transition:background .2s}
+.btn-primary{background:var(--primary);color:var(--primary-fg)}.btn-primary:hover{background:var(--red-glow)}
+.btn-outline{border:1px solid var(--border);color:var(--fg)}.btn-outline:hover{border-color:var(--primary);color:var(--primary)}
+.btn-sm{padding:6px 12px;font-size:12px;border-radius:6px}
+.btn-pill{border-radius:999px}
+
+/* Feed */
+.feed-layout{display:flex;gap:16px;padding:16px;max-width:1200px;margin:0 auto}
+.feed-main{flex:1;min-width:0}
+.feed-right{width:260px;min-width:260px}
+.stories-bar{display:flex;gap:16px;padding:12px 16px;overflow-x:auto}
+.story-item{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:60px}
+.story-ring{width:56px;height:56px;border-radius:50%;padding:2px;background:linear-gradient(135deg,var(--primary),var(--red-glow))}
+.story-ring.own{background:var(--muted)}
+.story-ring img{width:100%;height:100%;border-radius:50%;border:2px solid var(--bg)}
+.story-name{font-size:10px;color:var(--muted-fg);width:56px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feed-tabs{display:flex;gap:8px;border-bottom:1px solid var(--border);margin-bottom:16px}
+.feed-tab{padding:10px 16px;font-size:14px;font-weight:500;border-bottom:2px solid transparent;color:var(--muted-fg);transition:color .2s,border-color .2s}
+.feed-tab.active{color:var(--primary);border-color:var(--primary)}
+.feed-tab:hover{color:var(--fg)}
+.post{background:var(--card);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+.post-header{display:flex;align-items:flex-start;justify-content:space-between}
+.post-user{display:flex;align-items:center;gap:12px;cursor:pointer}
+.post-user img{width:40px;height:40px;border-radius:50%;position:relative}
+.post-actions-row{display:flex;align-items:center;gap:24px;margin-top:16px;padding-top:12px;border-top:1px solid var(--border)}
+.post-action{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted-fg);transition:color .2s;background:none;border:none;cursor:pointer}
+.post-action:hover{color:var(--primary)}
+
+/* Composer */
+.composer{background:var(--card);border-radius:var(--radius);padding:16px;margin-bottom:16px}
+.composer-top{display:flex;gap:12px}
+.composer-top img{width:40px;height:40px;border-radius:50%}
+.composer-top input{flex:1;background:transparent;border:none;outline:none;font-size:14px;color:var(--fg)}
+.composer-top input::placeholder{color:var(--muted-fg)}
+.composer-bottom{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+.composer-icons{display:flex;gap:12px}
+.composer-icons button{color:var(--muted-fg);transition:color .2s}.composer-icons button:hover{color:var(--primary)}
+
+/* Suggested Providers */
+.suggested-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.suggested-card{background:var(--secondary);border-radius:8px;padding:12px;text-align:center;transition:background .2s;cursor:pointer}
+.suggested-card:hover{background:hsl(220,15%,16%)}
+.suggested-card img{width:64px;height:64px;border-radius:50%;margin:0 auto 8px}
+
+/* Right Sidebar */
+.right-card{background:var(--card);border-radius:var(--radius);padding:16px;margin-bottom:16px}
+.right-card h3{font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.trending-item{padding:6px 0}.trending-item .tag{font-size:14px;font-weight:500;color:var(--primary);cursor:pointer}
+.trending-item .tag:hover{text-decoration:underline}
+.trending-item .count{font-size:12px;color:var(--muted-fg)}
+.near-item{display:flex;align-items:center;gap:12px;padding:8px 4px;border-radius:6px;transition:background .2s;cursor:pointer}
+.near-item:hover{background:hsl(220,15%,18%,0.5)}
+.near-item img{width:36px;height:36px;border-radius:50%}
+.online-avatars{display:flex;flex-wrap:wrap;gap:8px}
+.online-avatars img{width:40px;height:40px;border-radius:50%;border:2px solid hsl(142,70%,49%,0.3);transition:border-color .2s}
+.online-avatars img:hover{border-color:var(--online)}
+
+/* Discover / Map */
+.discover-page{flex:1;display:flex;flex-direction:column;height:calc(100vh - 56px)}
+.discover-controls{padding:16px;background:var(--card);border-bottom:1px solid var(--border)}
+.discover-controls h1{font-size:20px;font-weight:700}
+.discover-controls p{font-size:14px;color:var(--muted-fg);margin-bottom:8px}
+.discover-inputs{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.discover-inputs .input-wrap{flex:1;position:relative}
+.discover-inputs input{width:100%;height:36px;background:var(--secondary);border-radius:8px;padding:0 12px 0 36px;font-size:14px;color:var(--fg);border:none;outline:none}
+.discover-inputs input:focus{box-shadow:0 0 0 1px var(--primary)}
+.discover-inputs input::placeholder{color:var(--muted-fg)}
+.discover-inputs .input-icon{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--primary)}
+.discover-inputs .input-icon.blue{color:var(--agency)}
+.suggestions-dropdown{position:absolute;top:100%;left:0;right:0;background:var(--card);border:1px solid var(--border);border-radius:8px;margin-top:4px;z-index:50;max-height:160px;overflow-y:auto}
+.suggestions-dropdown button{width:100%;text-align:left;padding:8px 12px;font-size:12px;color:var(--fg);border:none;background:none;cursor:pointer}
+.suggestions-dropdown button:hover{background:var(--secondary)}
+.cat-filters{display:flex;gap:8px;overflow-x:auto;padding-top:4px}
+.cat-btn{padding:4px 12px;font-size:12px;border-radius:999px;border:1px solid var(--border);color:var(--muted-fg);white-space:nowrap;transition:border-color .2s,color .2s}
+.cat-btn:hover,.cat-btn.active{border-color:var(--primary);color:var(--primary)}
+.cat-btn.active{background:var(--primary);color:var(--primary-fg)}
+.map-container{flex:1;position:relative}
+#discover-map{position:absolute;inset:0}
+.leaflet-container{height:100%;width:100%;border-radius:0}
+.provider-panel{position:absolute;bottom:16px;left:16px;right:16px;max-width:420px;background:var(--card);border-radius:8px;padding:16px;box-shadow:0 4px 24px rgba(0,0,0,0.4);border:1px solid var(--border);z-index:1000}
+.provider-panel .close{position:absolute;top:8px;right:12px;font-size:18px;color:var(--muted-fg);cursor:pointer}
+.provider-panel .close:hover{color:var(--fg)}
+
+/* Bookings */
+.bookings-page{max-width:768px;margin:0 auto;padding:24px}
+.booking-tabs{display:flex;gap:8px;margin-bottom:24px}
+.booking-tab{padding:8px 16px;border-radius:999px;font-size:14px;font-weight:500;background:var(--secondary);color:var(--muted-fg);transition:background .2s,color .2s}
+.booking-tab.active{background:var(--primary);color:var(--primary-fg)}
+.booking-card{background:var(--card);border-radius:8px;padding:16px;display:flex;align-items:center;gap:16px;margin-bottom:12px}
+.booking-card img{width:48px;height:48px;border-radius:50%}
+
+/* Dashboard */
+.dashboard-page{max-width:1024px;margin:0 auto;padding:24px}
+.stats-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px}
+.stat-card{background:var(--card);border-radius:8px;padding:16px}
+.stat-card .stat-val{font-size:24px;font-weight:700}
+.dash-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+
+/* Messenger */
+.messenger-page{display:flex;height:calc(100vh - 56px)}
+.messenger-list{width:320px;border-right:1px solid var(--border);background:var(--card);overflow-y:auto}
+.messenger-list .header{padding:16px;border-bottom:1px solid var(--border);font-weight:600}
+.conv-item{width:100%;display:flex;align-items:center;gap:12px;padding:16px;transition:background .2s;cursor:pointer;text-align:left}
+.conv-item:hover{background:var(--secondary)}
+.conv-item img{width:40px;height:40px;border-radius:50%}
+.conv-unread{width:20px;height:20px;border-radius:50%;background:var(--primary);color:var(--primary-fg);font-size:10px;display:flex;align-items:center;justify-content:center}
+.messenger-empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted-fg);font-size:14px}
+
+/* Settings */
+.settings-page{max-width:896px;margin:0 auto;padding:24px}
+.settings-layout{display:flex;gap:24px}
+.settings-nav{width:256px}
+.settings-nav button{width:100%;display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:8px;font-size:14px;transition:background .2s;text-align:left;margin-bottom:4px}
+.settings-nav button:hover{background:var(--secondary)}
+.settings-nav button.active{background:var(--primary);color:var(--primary-fg)}
+.settings-nav .logout{color:var(--destructive)}
+.settings-content{flex:1;background:var(--card);border-radius:8px;padding:24px;min-height:400px}
+
+/* Profile */
+.profile-page{max-width:768px;margin:0 auto;padding:24px}
+.profile-header{display:flex;align-items:flex-start;gap:20px}
+.profile-header img{width:96px;height:96px;border-radius:50%}
+.profile-tabs{display:flex;gap:4px;margin-bottom:16px;border-bottom:1px solid var(--border)}
+.profile-tab{padding:10px 16px;font-size:14px;font-weight:500;text-transform:capitalize;border-bottom:2px solid transparent;color:var(--muted-fg);transition:color .2s,border-color .2s}
+.profile-tab.active{color:var(--primary);border-color:var(--primary)}
+.profile-tab:hover{color:var(--fg)}
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.info-box{padding:12px;background:var(--secondary);border-radius:8px}
+.info-box .label{font-size:12px;color:var(--muted-fg)}.info-box .value{font-size:14px;font-weight:500}
+.photos-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.photos-grid img{width:100%;height:160px;object-fit:cover;border-radius:8px}
+.service-item{display:flex;align-items:center;gap:16px;padding:12px;background:var(--secondary);border-radius:8px;margin-bottom:12px}
+.service-item img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:16px}
+.cal-day{padding:8px;text-align:center;font-size:14px;border-radius:6px;transition:background .2s;cursor:pointer}
+.cal-day:hover{background:var(--secondary)}
+.cal-day.today{background:var(--primary);color:var(--primary-fg);font-weight:700}
+.cal-day.booked{background:hsl(45,93%,58%,0.2);color:var(--pending)}
+.cal-header{text-align:center;font-size:12px;font-weight:500;color:var(--muted-fg);padding:8px}
+.gift-tier{padding:16px;border-radius:8px;border:1px solid var(--border);margin-bottom:12px}
+.gift-tier.active{border-color:hsl(0,72%,51%,0.3);background:hsl(0,72%,51%,0.05)}
+.lock-msg{display:flex;flex-direction:column;align-items:center;padding:48px;color:var(--muted-fg)}
+
+/* Auth Pages */
+.auth-page{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg)}
+.auth-card{width:100%;max-width:448px;background:var(--card);border-radius:12px;padding:32px}
+.auth-card.wide{max-width:512px}
+.auth-card .logo{display:flex;align-items:center;gap:8px;margin-bottom:24px}
+.auth-card h1{font-size:24px;font-weight:700;margin-bottom:4px}
+.auth-card .subtitle{font-size:14px;color:var(--muted-fg);margin-bottom:24px}
+.form-group{margin-bottom:16px}
+.form-group label{display:block;font-size:14px;color:var(--muted-fg);margin-bottom:4px}
+.form-input{width:100%;height:40px;background:var(--secondary);border-radius:8px;padding:0 12px;font-size:14px;color:var(--fg);border:none;outline:none}
+.form-input:focus{box-shadow:0 0 0 1px var(--primary)}
+.form-input::placeholder{color:var(--muted-fg)}
+textarea.form-input{height:80px;padding:8px 12px;resize:none}
+.form-error{margin-bottom:16px;padding:12px;background:hsl(0,84%,60%,0.1);border-radius:8px}
+.form-error p{font-size:12px;color:var(--destructive)}
+.role-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px}
+.role-btn{padding:12px;border-radius:8px;border:1px solid var(--border);text-align:left;transition:border-color .2s,background .2s}
+.role-btn:hover{border-color:hsl(0,72%,51%,0.3)}
+.role-btn.selected{border-color:var(--primary);background:hsl(0,72%,51%,0.1)}
+.role-btn .name{font-size:14px;font-weight:500}.role-btn .desc{font-size:10px;color:var(--muted-fg)}
+.role-btn .price{font-size:12px;font-weight:600;color:var(--primary);margin-top:4px}
+.avail-btns{display:flex;gap:8px;margin-top:4px}
+.avail-btn{padding:8px 16px;border-radius:8px;font-size:14px;border:1px solid var(--border);color:var(--muted-fg);transition:border-color .2s,background .2s,color .2s}
+.avail-btn.selected{border-color:var(--primary);background:hsl(0,72%,51%,0.1);color:var(--primary)}
+.coord-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.btn-row{display:flex;gap:12px}
+.btn-row .btn{flex:1}
+
+/* SVG Icons inline */
+.icon{width:16px;height:16px;display:inline-block;vertical-align:middle}
+.icon-lg{width:20px;height:20px}
+
+/* Utility */
+.flex{display:flex}.flex-1{flex:1}.items-center{align-items:center}.justify-between{justify-content:space-between}
+.gap-1{gap:4px}.gap-2{gap:8px}.gap-3{gap:12px}.gap-4{gap:16px}.gap-6{gap:24px}
+.text-xs{font-size:12px}.text-sm{font-size:14px}.text-lg{font-size:18px}.text-xl{font-size:20px}.text-2xl{font-size:24px}
+.font-medium{font-weight:500}.font-semibold{font-weight:600}.font-bold{font-weight:700}
+.text-fg{color:var(--fg)}.text-muted{color:var(--muted-fg)}.text-primary{color:var(--primary)}
+.text-verified{color:var(--verified)}.text-pending{color:var(--pending)}.text-agency{color:var(--agency)}
+.text-destructive{color:var(--destructive)}
+.mt-1{margin-top:4px}.mt-2{margin-top:8px}.mt-3{margin-top:12px}.mt-4{margin-top:16px}
+.mb-1{margin-bottom:4px}.mb-2{margin-bottom:8px}.mb-3{margin-bottom:12px}.mb-4{margin-bottom:16px}.mb-6{margin-bottom:24px}
+.p-3{padding:12px}.p-4{padding:16px}.p-6{padding:24px}
+.ml-auto{margin-left:auto}
+.w-full{width:100%}
+.min-w-0{min-width:0}
+.relative{position:relative}
+.hidden{display:none}
+.text-center{text-align:center}
+.font-mono{font-family:monospace}
+.space-y-1>*+*{margin-top:4px}
+.space-y-2>*+*{margin-top:8px}
+.space-y-3>*+*{margin-top:12px}
+.space-y-4>*+*{margin-top:16px}
+.online-dot{position:absolute;bottom:0;right:0;width:10px;height:10px;border-radius:50%;background:var(--online);border:2px solid var(--card)}
+.online-dot-sm{width:8px;height:8px}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+.animate-pulse{animation:pulse 2s ease-in-out infinite}
+
+/* Responsive */
+@media(max-width:768px){
+.sidebar{display:none}
+.topbar{left:0}
+.main-content{margin-left:0}
+.feed-right{display:none}
+.discover-inputs{flex-direction:column}
+.stats-grid{grid-template-columns:1fr 1fr}
+.dash-grid{grid-template-columns:1fr}
+.settings-layout{flex-direction:column}
+.settings-nav{width:100%}
+.messenger-list{width:100%}
+.messenger-empty{display:none}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+// ==================== MOCK DATA ====================
+const mockUsers = [
+  {id:'u1',uniqueCode:'00001A',username:'@aminakamau',displayName:'Amina Kamau',role:'provider',avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee0',location:'Nairobi CBD',latitude:-1.2921,longitude:36.8219,profession:'Plumber',rating:4.1,reviewCount:48,isVerified:true,isOnline:true,phone:'+254 712 345 678',email:'amina@redbee.co.ke',whatsapp:'+254712345678',about:'Professional plumber with 8 years experience in Nairobi.',subscriptionActive:true,subscriptionExpiry:'2026-04-20',subscriptionPrice:500,availability:'12h',workingHours:'7:00 AM - 7:00 PM',gifts:[{id:'g1',milestone:5,giftType:'Discount',description:'10% off next booking',active:true},{id:'g2',milestone:10,giftType:'Free Service',description:'Free pipe inspection',active:true}],photos:['https://images.unsplash.com/photo-1585704032915-c3400ca199e7?w=300&h=200&fit=crop','https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?w=300&h=200&fit=crop']},
+  {id:'u2',uniqueCode:'00002D',username:'@brianmutua',displayName:'Brian Mutua',role:'provider',avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee1',location:'Westlands',latitude:-1.2673,longitude:36.8111,profession:'Electrician',rating:4.3,reviewCount:62,isVerified:true,isOnline:true,phone:'+254 723 456 789',email:'brian@redbee.co.ke',whatsapp:'+254723456789',about:'Certified electrician handling residential and commercial wiring.',subscriptionActive:true,subscriptionExpiry:'2026-04-15',subscriptionPrice:500,availability:'24h',workingHours:'24 Hours',gifts:[{id:'g3',milestone:3,giftType:'Discount',description:'5% off',active:true}],photos:['https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=300&h=200&fit=crop']},
+  {id:'u3',uniqueCode:'00003Q',username:'@cynthiaakinyi',displayName:'Cynthia Akinyi',role:'provider',avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee2',location:'Kilimani',latitude:-1.2890,longitude:36.7870,profession:'Hair Stylist',rating:4.2,reviewCount:156,isVerified:true,isOnline:false,phone:'+254 734 567 890',email:'cynthia@redbee.co.ke',whatsapp:'+254734567890',about:'Creative hair stylist specializing in braids, weaves, and natural hair treatments.',subscriptionActive:true,subscriptionExpiry:'2026-04-10',subscriptionPrice:500,availability:'12h',workingHours:'8:00 AM - 8:00 PM',gifts:[],photos:['https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=300&h=200&fit=crop']},
+  {id:'u4',uniqueCode:'00004B',username:'@estherochieng',displayName:'Esther Ochieng',role:'agency',avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee4',location:'Thika',latitude:-1.0396,longitude:37.0900,profession:'Cleaning Service',rating:4.6,reviewCount:234,isVerified:true,isOnline:true,phone:'+254 745 678 901',email:'esther@sparkleclean.co.ke',whatsapp:'+254745678901',about:'SparkleClean Agency — professional home and office cleaning services.',subscriptionActive:true,subscriptionExpiry:'2026-04-22',subscriptionPrice:1000,availability:'12h',workingHours:'6:00 AM - 6:00 PM',gifts:[{id:'g4',milestone:5,giftType:'Free Clean',description:'Free bathroom deep clean',active:true},{id:'g5',milestone:15,giftType:'Premium',description:'Full house clean free',active:true}],photos:['https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=300&h=200&fit=crop']},
+  {id:'u5',uniqueCode:'00005C',username:'@ireneabdi',displayName:'Irene Abdi',role:'provider',avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee8',location:'Mombasa',latitude:-4.0435,longitude:39.6682,profession:'Makeup Artist',rating:4.0,reviewCount:89,isVerified:true,isOnline:false,phone:'+254 756 789 012',email:'irene@redbee.co.ke',whatsapp:'+254756789012',about:'Bridal and event makeup specialist.',subscriptionActive:true,subscriptionExpiry:'2026-04-18',subscriptionPrice:500,availability:'evening',workingHours:'4:00 PM - 11:00 PM',gifts:[],photos:['https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?w=300&h=200&fit=crop']},
+  {id:'u6',uniqueCode:'00006E',username:'@oscarnyambura',displayName:'Oscar Nyambura',role:'provider',avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee14',location:'Thika',latitude:-1.0480,longitude:37.0750,profession:'Carpenter',rating:3.7,reviewCount:23,isVerified:true,isOnline:false,phone:'+254 767 890 123',email:'oscar@redbee.co.ke',whatsapp:'+254767890123',about:'Custom furniture and woodworking specialist.',subscriptionActive:false,subscriptionExpiry:'2026-03-01',subscriptionPrice:500,availability:'12h',workingHours:'8:00 AM - 5:00 PM',gifts:[],photos:['https://images.unsplash.com/photo-1558618666-fcd25c85f82e?w=300&h=200&fit=crop']},
+  {id:'u7',uniqueCode:'00007F',username:'@samuelkaranja',displayName:'Samuel Karanja',role:'provider',avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee18',location:'Karen',latitude:-1.3197,longitude:36.7110,profession:'Painter',rating:4.5,reviewCount:67,isVerified:true,isOnline:true,phone:'+254 778 901 234',email:'samuel@redbee.co.ke',whatsapp:'+254778901234',about:'Professional interior and exterior painter.',subscriptionActive:true,subscriptionExpiry:'2026-04-25',subscriptionPrice:500,availability:'12h',workingHours:'7:00 AM - 6:00 PM',gifts:[],photos:['https://images.unsplash.com/photo-1562259929-b4e1fd3aef09?w=300&h=200&fit=crop']},
+  {id:'u8',uniqueCode:'00008G',username:'@viviannjeri',displayName:'Vivian Njeri',role:'provider',avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee21',location:'Langata',latitude:-1.3550,longitude:36.7430,profession:'Interior Designer',rating:4.7,reviewCount:112,isVerified:true,isOnline:true,phone:'+254 789 012 345',email:'vivian@redbee.co.ke',whatsapp:'+254789012345',about:'Award-winning interior designer transforming spaces.',subscriptionActive:true,subscriptionExpiry:'2026-04-28',subscriptionPrice:500,availability:'12h',workingHours:'9:00 AM - 6:00 PM',gifts:[],photos:['https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=300&h=200&fit=crop']},
+  {id:'u9',uniqueCode:'00009H',username:'@felixotieno',displayName:'Felix Otieno',role:'provider',avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee22',location:'Industrial Area',latitude:-1.3100,longitude:36.8600,profession:'Mechanic',rating:4.4,reviewCount:95,isVerified:true,isOnline:false,phone:'+254 790 123 456',email:'felix@redbee.co.ke',whatsapp:'+254790123456',about:'Expert auto mechanic specializing in Japanese and German vehicles.',subscriptionActive:true,subscriptionExpiry:'2026-04-12',subscriptionPrice:500,availability:'12h',workingHours:'7:00 AM - 7:00 PM',gifts:[],photos:['https://images.unsplash.com/photo-1619642751034-765dfdf7c58e?w=300&h=200&fit=crop']}
+];
+
+const mockServices = [
+  {id:'s1',name:'Pipe Repair',category:'Plumbing',price:2500,description:'Fix leaking or broken pipes',image:'https://images.unsplash.com/photo-1585704032915-c3400ca199e7?w=300&h=200&fit=crop',providerId:'u1'},
+  {id:'s2',name:'Electrical Wiring',category:'Electrical',price:5000,description:'Full house wiring and repairs',image:'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=300&h=200&fit=crop',providerId:'u2'},
+  {id:'s3',name:'Hair Styling',category:'Beauty',price:3000,description:'Professional hair styling',image:'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=300&h=200&fit=crop',providerId:'u3'},
+  {id:'s4',name:'Home Cleaning',category:'Cleaning',price:4000,description:'Full house deep cleaning',image:'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=300&h=200&fit=crop',providerId:'u4'},
+  {id:'s5',name:'Bridal Makeup',category:'Beauty',price:15000,description:'Complete bridal makeup package',image:'https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?w=300&h=200&fit=crop',providerId:'u5'},
+  {id:'s6',name:'Custom Furniture',category:'Carpentry',price:25000,description:'Bespoke wooden furniture',image:'https://images.unsplash.com/photo-1558618666-fcd25c85f82e?w=300&h=200&fit=crop',providerId:'u6'},
+  {id:'s7',name:'House Painting',category:'Painting',price:8000,description:'Interior and exterior painting',image:'https://images.unsplash.com/photo-1562259929-b4e1fd3aef09?w=300&h=200&fit=crop',providerId:'u7'},
+  {id:'s8',name:'Interior Design',category:'Design',price:50000,description:'Full room design consultation',image:'https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=300&h=200&fit=crop',providerId:'u8'},
+  {id:'s9',name:'Car Service',category:'Automotive',price:6000,description:'Full car service and diagnostics',image:'https://images.unsplash.com/photo-1619642751034-765dfdf7c58e?w=300&h=200&fit=crop',providerId:'u9'}
+];
+
+const mockPosts = [
+  {id:'p1',userId:'u4',content:"Weekend vibes 🎵 Who's available for a home cleaning session?",timestamp:'18h ago',likes:474,comments:38,shares:14,badges:['AGENCY'],phone:'+254 771 681 624'},
+  {id:'p2',userId:'u1',content:'Just finished an amazing project in Westlands! Client loved it 👍 #RedBee',timestamp:'12h ago',likes:312,comments:24,shares:8,badges:['PROVIDER']},
+  {id:'p3',userId:'u8',content:'New interior design trends for 2026! Check out this modern living room transformation ✨',timestamp:'6h ago',likes:589,comments:67,shares:45,badges:['PROVIDER']},
+  {id:'p4',userId:'u2',content:'Safety tip: Always check your wiring before the rainy season! ⚡ #ElectricalSafety',timestamp:'3h ago',likes:234,comments:19,shares:32,badges:['PROVIDER']}
+];
+
+const mockBookings = [
+  {id:'b1',serviceName:'Home Cleaning',providerName:'Esther Ochieng',providerAvatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee4',date:'2026-03-28',time:'10:00 AM',status:'confirmed',type:'outcall',notes:'Deep clean for 3-bedroom apartment'},
+  {id:'b2',serviceName:'Hair Styling',providerName:'Cynthia Akinyi',providerAvatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee2',date:'2026-03-30',time:'2:00 PM',status:'pending',type:'incall',notes:'Hair styling for event'},
+  {id:'b3',serviceName:'Pipe Repair',providerName:'Amina Kamau',providerAvatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee0',date:'2026-03-20',time:'9:00 AM',status:'completed',type:'outcall',notes:'Kitchen pipe repair'}
+];
+
+const trendingHashtags = [
+  {tag:'#NairobiServices',posts:'2.4K'},{tag:'#RedBeeVerified',posts:'1.8K'},{tag:'#HomeRepairs',posts:'956'},
+  {tag:'#TopProviders',posts:'743'},{tag:'#WeekendDeals',posts:'612'},{tag:'#NewOnRedBee',posts:'521'}
+];
+
+const serviceCategories = ['All','Plumbing','Electrical','Beauty','Cleaning','Carpentry','Painting','Design','Automotive','Photography','Catering','Fitness'];
+
+function getUserById(id){return mockUsers.find(u=>u.id===id)}
+
+// ==================== AUTH STATE ====================
+const demoUser = {id:'demo',uniqueCode:'00000D',username:'@johndoe',displayName:'John Doe',role:'user',avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=johndoe',location:'Nairobi',latitude:-1.2921,longitude:36.8219,about:'RedBee user exploring services.',subscriptionActive:true};
+let currentUser = demoUser;
+let isAuthenticated = true;
+
+// ==================== ICONS (SVG) ====================
+const icons = {
+  home:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
+  compass:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>',
+  calendar:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+  dashboard:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>',
+  message:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z"/></svg>',
+  user:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+  settings:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+  bookmark:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+  trending:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>',
+  users:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  heart:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+  gift:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>',
+  thumbsup:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>',
+  crown:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>',
+  search:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+  bell:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
+  msgsq:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+  star:'<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  mappin:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
+  nav:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>',
+  check:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+  phone:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>',
+  video:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>',
+  send:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
+  image:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+  share:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>',
+  refresh:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>',
+  lock:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  clock:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+  mail:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>',
+  plus:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+  logout:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>',
+  eye:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+  barchart:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>',
+  shield:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+  palette:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="0.5"/><circle cx="17.5" cy="10.5" r="0.5"/><circle cx="8.5" cy="7.5" r="0.5"/><circle cx="6.5" cy="12.5" r="0.5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>',
+  globe:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+  alert:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  creditcard:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>',
+  help:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+};
+
+// ==================== ROUTER ====================
+function getHash(){return location.hash.slice(1)||'/'}
+function navigate(path){location.hash=path}
+
+// ==================== RENDER ENGINE ====================
+let mapInstance=null;
+function render(){
+  const hash=getHash();
+  const app=document.getElementById('app');
+  if(hash==='/login'){app.innerHTML=renderLogin();return}
+  if(hash==='/register'){app.innerHTML=renderRegister();return}
+  // Layout
+  let page='';
+  if(hash==='/'){page=renderFeed()}
+  else if(hash==='/discover'){page=renderDiscover()}
+  else if(hash==='/bookings'){page=renderBookings()}
+  else if(hash==='/dashboard'){page=renderDashboard()}
+  else if(hash==='/messenger'){page=renderMessenger()}
+  else if(hash==='/profile'){page=renderMyProfile()}
+  else if(hash==='/settings'){page=renderSettings()}
+  else if(hash.startsWith('/provider/')){page=renderProviderProfile(hash.split('/')[2])}
+  else{page='<div class="p-6"><h1 class="text-2xl font-bold">'+hash.slice(1).replace(/\//g,' ')+'</h1><p class="text-muted mt-2">Coming soon</p></div>'}
+
+  app.innerHTML=renderSidebar()+renderTopBar()+'<div class="main-content">'+page+'</div>';
+
+  // Init map if discover
+  if(hash==='/discover'){setTimeout(initMap,100)}
+  // Bind events
+  bindEvents();
+}
+
+function renderSidebar(){
+  const nav=[
+    {label:'Feed',icon:'home',path:'/'},
+    {label:'Discover',icon:'compass',path:'/discover'},
+    {label:'Bookings',icon:'calendar',path:'/bookings'},
+    {label:'Dashboard',icon:'dashboard',path:'/dashboard'},
+    {label:'Messenger',icon:'message',path:'/messenger'},
+    {label:'My Profile',icon:'user',path:'/profile'},
+    {label:'Settings',icon:'settings',path:'/settings'},
+  ];
+  const shortcuts=[
+    {label:'Saved Posts',icon:'bookmark',path:'/saved'},
+    {label:'Trending',icon:'trending',path:'/trending'},
+    {label:'Groups',icon:'users',path:'/groups'},
+    {label:'Favorites',icon:'heart',path:'/favorites'},
+    {label:'Gifts & Rewards',icon:'gift',path:'/gifts'},
+    {label:'Liked Posts',icon:'thumbsup',path:'/liked'},
+    {label:'Go Premium',icon:'crown',path:'/premium'},
+  ];
+  const h=getHash();
+  let html='<aside class="sidebar scrollbar-hide">';
+  html+='<div class="user-info"><div class="relative"><img src="'+currentUser.avatar+'" alt=""><span class="online-dot" style="border-color:var(--sidebar-bg)"></span></div><div style="min-width:0"><p class="text-sm font-semibold truncate">'+currentUser.displayName+'</p><p class="text-xs text-muted truncate">'+currentUser.username+'</p></div></div>';
+  html+='<nav class="space-y-1">';
+  nav.forEach(n=>{html+='<a href="#'+n.path+'" class="nav-item'+(h===n.path?' active':'')+'">'+icons[n.icon]+'<span class="truncate">'+n.label+'</span></a>'});
+  html+='<div class="section-label" style="padding-top:12px">Shortcuts</div>';
+  shortcuts.forEach(n=>{html+='<a href="#'+n.path+'" class="nav-item'+(h===n.path?' active':'')+'">'+icons[n.icon]+'<span class="truncate">'+n.label+'</span></a>'});
+  html+='</nav><div class="footer">RedBee Platform v1.0 © 2026</div></aside>';
+  return html;
+}
+
+function renderTopBar(){
+  return '<header class="topbar"><div class="flex items-center"><div class="logo"><a href="#/"><div class="logo-icon">RB</div></a><a href="#/" class="logo-text">RedBee</a></div><nav class="top-nav"><a href="#/">Feed</a><a href="#/discover">Discover</a><a href="#/bookings">Bookings</a><a href="#/dashboard">Dashboard</a></nav></div><div class="search-box">'+icons.search+'<input type="text" placeholder="Search providers, services..."></div><div class="actions"><button class="relative">'+icons.msgsq+'<span class="badge-dot">2</span></button><button class="relative">'+icons.bell+'<span class="badge-dot">3</span></button><button>'+icons.settings+'</button><img src="'+currentUser.avatar+'" class="avatar" alt="Profile"></div></header>';
+}
+
+// ==================== FEED ====================
+function renderFeed(){
+  const storyUsers=[{name:'Your Story',avatar:currentUser.avatar,isOwn:true},...mockUsers.slice(0,12).map(u=>({name:u.displayName.split(' ')[0],avatar:u.avatar,isOwn:false}))];
+  let stories='<div class="stories-bar scrollbar-hide">';
+  storyUsers.forEach(s=>{stories+='<div class="story-item"><div class="story-ring'+(s.isOwn?' own':'')+'"><img src="'+s.avatar+'"></div><span class="story-name">'+s.name+'</span></div>'});
+  stories+='</div>';
+
+  const providers=mockUsers.filter(u=>u.role==='provider'||u.role==='agency').slice(0,3);
+  let suggested='<div class="card mb-4"><div class="flex justify-between mb-3"><h3 class="font-semibold">Suggested Providers</h3><span class="text-xs text-muted">'+providers.length+' near you</span></div><div class="suggested-grid">';
+  providers.forEach(p=>{
+    suggested+='<a href="#/provider/'+p.id+'" class="suggested-card">'+(p.isVerified?'<span class="badge badge-verified" style="display:inline-flex;align-items:center;gap:4px;margin-bottom:8px">'+icons.check+' Verified</span>':'')+'<div class="relative" style="margin:0 auto;width:64px"><img src="'+p.avatar+'" style="width:64px;height:64px;border-radius:50%">'+(p.isOnline?'<span class="online-dot" style="border-color:var(--secondary)"></span>':'')+'</div><p class="font-medium text-sm mt-2">'+p.displayName+'</p><p class="text-xs text-primary">'+p.profession+'</p><div class="flex items-center justify-center gap-2 mt-1 text-xs text-muted"><span style="color:var(--pending)">'+icons.star+' '+p.rating+'</span><span>'+icons.mappin+' '+p.location+'</span></div><button class="btn btn-primary btn-sm w-full mt-2">Follow</button></a>';
+  });
+  suggested+='</div></div>';
+
+  let composer='<div class="composer"><div class="composer-top"><img src="'+currentUser.avatar+'"><input type="text" placeholder="What\'s happening? Share an update..."></div><div class="composer-bottom"><div class="composer-icons"><button>'+icons.image+'</button><button>'+icons.video+'</button><button>'+icons.mappin+'</button></div><div class="flex items-center gap-3"><span class="text-xs text-muted">0/280</span><button class="btn btn-primary btn-sm flex items-center gap-1">'+icons.send+' Post</button></div></div></div>';
+
+  let posts='<button class="w-full" style="padding:10px;margin-bottom:16px;border-radius:8px;border:1px solid var(--border);font-size:14px;color:var(--muted-fg);display:flex;align-items:center;justify-content:center;gap:8px">'+icons.refresh+' Refresh Feed</button>';
+  mockPosts.forEach(post=>{
+    const u=getUserById(post.userId);if(!u)return;
+    let badges='';post.badges.forEach(b=>{badges+='<span class="badge '+(b==='AGENCY'?'badge-agency':'badge-provider')+'">'+b+'</span>'});
+    let contact='';
+    if(post.phone){contact='<div class="flex items-center gap-2 mt-3" style="flex-wrap:wrap"><span class="text-xs text-muted">'+post.phone+'</span>';
+    ['Call','WhatsApp','Video','DM'].forEach(a=>{contact+='<button style="font-size:12px;padding:4px 12px;border-radius:999px;border:1px solid var(--border);color:var(--muted-fg)">'+(a==='Call'?'📞 ':'')+(a==='DM'?'📨 ':'')+a+'</button>'});contact+='</div>'}
+    posts+='<div class="post"><div class="post-header"><a href="#/provider/'+u.id+'" class="post-user"><div class="relative"><img src="'+u.avatar+'" style="width:40px;height:40px;border-radius:50%">'+(u.isOnline?'<span class="online-dot online-dot-sm"></span>':'')+'</div><div><div class="flex items-center gap-2"><span class="font-semibold text-sm">'+u.displayName+'</span>'+badges+'</div><p class="text-xs text-muted">'+u.location+' · '+post.timestamp+'</p></div></a><button class="text-muted" style="font-size:18px">⋯</button></div><p class="text-sm mt-3">'+post.content+'</p>'+contact+'<div class="post-actions-row"><button class="post-action">'+icons.heart+' '+post.likes+'</button><button class="post-action">'+icons.msgsq+' '+post.comments+'</button><button class="post-action">'+icons.share+' '+post.shares+'</button><button class="post-action ml-auto">'+icons.bookmark+'</button></div></div>';
+  });
+
+  // Right sidebar
+  let right='<aside class="feed-right">';
+  right+='<div class="right-card"><h3>🔥 Trending on RedBee</h3>';
+  trendingHashtags.forEach(t=>{right+='<div class="trending-item"><p class="tag">'+t.tag+'</p><p class="count">'+t.posts+' posts</p></div>'});
+  right+='</div>';
+
+  const nearby=mockUsers.filter(u=>u.role!=='user').slice(0,8);
+  right+='<div class="right-card"><div class="flex justify-between mb-3"><h3>'+icons.mappin+' Near You</h3></div>';
+  nearby.forEach(p=>{right+='<a href="#/provider/'+p.id+'" class="near-item"><div class="relative"><img src="'+p.avatar+'">'+(p.isOnline?'<span class="online-dot online-dot-sm"></span>':'')+'</div><div class="flex-1 min-w-0"><p class="text-sm font-medium truncate">'+p.displayName+'</p><p class="text-xs text-primary">'+p.profession+'</p></div><div style="text-align:right"><p class="text-xs" style="color:var(--pending)">'+icons.star+' '+p.rating+'</p><p style="font-size:10px" class="text-muted">'+p.location+'</p></div></a>'});
+  right+='</div>';
+
+  const onlineUsers=mockUsers.filter(u=>u.isOnline);
+  right+='<div class="right-card"><h3><span style="width:8px;height:8px;border-radius:50%;background:var(--online);display:inline-block" class="animate-pulse"></span> Online Now</h3><div class="online-avatars">';
+  onlineUsers.forEach(u=>{right+='<a href="#/provider/'+u.id+'"><img src="'+u.avatar+'" alt="'+u.displayName+'"></a>'});
+  right+='</div></div></aside>';
+
+  return '<div class="feed-layout"><div class="feed-main min-w-0">'+stories+'<div class="feed-tabs"><button class="feed-tab active">🔥 Trending</button><button class="feed-tab">Following</button><button class="feed-tab">📍 Near Me</button><button class="feed-tab">New Posts</button></div>'+suggested+composer+posts+'</div>'+right+'</div>';
+}
+
+// ==================== DISCOVER ====================
+function renderDiscover(){
+  let cats='';serviceCategories.forEach((c,i)=>{cats+='<button class="cat-btn'+(i===0?' active':'')+'">'+c+'</button>'});
+  return '<div class="discover-page"><div class="discover-controls"><h1>Discover Services</h1><p>Find the best providers near you on the map</p><div class="discover-inputs"><div class="input-wrap"><span class="input-icon">'+icons.mappin+'</span><input id="from-input" type="text" placeholder="Your location..."><div id="from-suggestions" class="suggestions-dropdown hidden"></div></div><div class="input-wrap"><span class="input-icon blue">'+icons.mappin+'</span><input id="to-input" type="text" placeholder="Destination..."><div id="to-suggestions" class="suggestions-dropdown hidden"></div></div><button class="btn btn-primary btn-sm flex items-center gap-1" onclick="getMyLocation()">'+icons.nav+' My Location</button></div><div class="cat-filters scrollbar-hide">'+cats+'</div></div><div class="map-container"><div id="discover-map"></div><div id="provider-panel" class="provider-panel hidden"></div></div></div>';
+}
+
+let fromMarker,toMarker;
+function initMap(){
+  if(mapInstance){mapInstance.remove();mapInstance=null}
+  const el=document.getElementById('discover-map');if(!el)return;
+  const map=L.map(el).setView([-1.2921,36.8219],12);
+  mapInstance=map;
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+
+  const redUrl='https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png';
+  const blueUrl='https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png';
+  const shadow='https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png';
+  const mkIcon=(url)=>L.icon({iconUrl:url,shadowUrl:shadow,iconSize:[25,41],iconAnchor:[12,41],popupAnchor:[1,-34],shadowSize:[41,41]});
+  const redIcon=mkIcon(redUrl),blueIcon=mkIcon(blueUrl);
+
+  mockUsers.filter(u=>u.latitude&&u.longitude&&(u.role==='provider'||u.role==='agency')).forEach(p=>{
+    const m=L.marker([p.latitude,p.longitude],{icon:p.role==='agency'?blueIcon:redIcon}).addTo(map);
+    m.bindPopup('<div style="min-width:180px;font-family:sans-serif"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><img src="'+p.avatar+'" style="width:36px;height:36px;border-radius:50%"><div><strong style="font-size:13px">'+p.displayName+'</strong><div style="font-size:11px;color:#e74c3c">'+p.profession+'</div></div></div><div style="font-size:11px;color:#999">⭐ '+p.rating+' · '+p.reviewCount+' reviews · '+p.location+'</div><div style="font-size:11px;color:#999">'+(p.isOnline?'🟢 Online':'⚫ Offline')+' · '+(p.availability||'12h')+'</div>'+(p.subscriptionActive?'':'<div style="font-size:11px;color:#e74c3c;margin-top:4px">⚠ Subscription expired</div>')+'</div>');
+    m.on('click',()=>showProviderPanel(p));
+  });
+
+  fromMarker=L.marker([-1.2921,36.8219],{draggable:true,icon:redIcon,opacity:0}).addTo(map);
+  toMarker=L.marker([-1.2800,36.8300],{draggable:true,icon:blueIcon,opacity:0}).addTo(map);
+  fromMarker.on('dragend',()=>{const p=fromMarker.getLatLng();reverseGeo(p.lat,p.lng).then(a=>{const el=document.getElementById('from-input');if(el)el.value=a})});
+  toMarker.on('dragend',()=>{const p=toMarker.getLatLng();reverseGeo(p.lat,p.lng).then(a=>{const el=document.getElementById('to-input');if(el)el.value=a})});
+
+  // Bind search inputs
+  const fi=document.getElementById('from-input'),ti=document.getElementById('to-input');
+  if(fi)fi.addEventListener('input',e=>searchAddr(e.target.value,'from-suggestions',fromMarker));
+  if(ti)ti.addEventListener('input',e=>searchAddr(e.target.value,'to-suggestions',toMarker));
+}
+
+async function reverseGeo(lat,lng){
+  try{const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=json&lat='+lat+'&lon='+lng+'&addressdetails=1');const d=await r.json();return d.display_name||''}catch(e){return''}
+}
+
+async function searchAddr(q,listId,marker){
+  const el=document.getElementById(listId);if(!el)return;
+  if(q.length<3){el.classList.add('hidden');el.innerHTML='';return}
+  try{
+    const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&q='+encodeURIComponent(q)+'&countrycodes=ke&limit=5');
+    const data=await r.json();
+    if(!data.length){el.classList.add('hidden');return}
+    el.classList.remove('hidden');
+    el.innerHTML=data.map(d=>'<button onclick="selectAddr('+d.lat+','+d.lon+',\''+listId.replace('-suggestions','-input')+'\',\''+listId+'\',\''+d.display_name.replace(/'/g,"\\'")+'\','+(marker===fromMarker?'true':'false')+')">'+d.display_name+'</button>').join('');
+  }catch(e){el.classList.add('hidden')}
+}
+
+function selectAddr(lat,lon,inputId,listId,name,isFrom){
+  const el=document.getElementById(inputId);if(el)el.value=name;
+  const list=document.getElementById(listId);if(list){list.classList.add('hidden');list.innerHTML=''}
+  const m=isFrom?fromMarker:toMarker;
+  if(m&&mapInstance){m.setLatLng([lat,lon]).setOpacity(1);mapInstance.setView([lat,lon],14)}
+}
+
+function getMyLocation(){
+  if(!navigator.geolocation)return;
+  navigator.geolocation.getCurrentPosition(pos=>{
+    const{latitude:lat,longitude:lng}=pos.coords;
+    if(fromMarker&&mapInstance){fromMarker.setLatLng([lat,lng]).setOpacity(1);mapInstance.setView([lat,lng],14);reverseGeo(lat,lng).then(a=>{const el=document.getElementById('from-input');if(el)el.value=a})}
+  });
+}
+
+function showProviderPanel(p){
+  const panel=document.getElementById('provider-panel');if(!panel)return;
+  panel.classList.remove('hidden');
+  panel.innerHTML='<button class="close" onclick="document.getElementById(\'provider-panel\').classList.add(\'hidden\')">×</button><div class="flex items-center gap-3"><div class="relative"><img src="'+p.avatar+'" style="width:56px;height:56px;border-radius:50%">'+(p.isOnline?'<span class="online-dot" style="border-color:var(--card)"></span>':'')+'</div><div><div class="flex items-center gap-2"><span class="font-semibold">'+p.displayName+'</span>'+(p.isVerified?'<span style="color:var(--verified)">'+icons.check+'</span>':'')+'</div><p class="text-sm text-primary">'+p.profession+'</p><p class="text-xs text-muted"><span style="color:var(--pending)">'+icons.star+' '+p.rating+'</span> · '+p.reviewCount+' reviews · '+p.location+'</p></div></div><div class="flex gap-2 mt-3"><a href="#/provider/'+p.id+'" class="btn btn-primary btn-sm flex-1 text-center" style="display:block">View Profile</a><button class="btn btn-outline btn-sm">'+icons.phone+'</button><button class="btn btn-outline btn-sm">'+icons.msgsq+'</button><button class="btn btn-outline btn-sm">'+icons.video+'</button></div>';
+}
+
+// ==================== BOOKINGS ====================
+function renderBookings(){
+  const tabs=['All','Pending','Confirmed','Completed','Cancelled'];
+  let tabsHtml='<div class="booking-tabs">';
+  tabs.forEach((t,i)=>{tabsHtml+='<button class="booking-tab'+(i===0?' active':'')+'">'+t+'</button>'});
+  tabsHtml+='</div>';
+
+  const statusColors={confirmed:'var(--verified)',pending:'var(--pending)',completed:'var(--verified)',cancelled:'var(--destructive)'};
+  let cards='<div class="space-y-3">';
+  mockBookings.forEach(b=>{
+    cards+='<div class="booking-card"><img src="'+b.providerAvatar+'"><div class="flex-1"><h3 class="font-semibold">'+b.serviceName+'</h3><p class="text-xs text-muted">'+b.providerName+'</p><div class="flex items-center gap-3 mt-1 text-xs text-muted"><span>'+icons.calendar+' '+b.date+'</span><span>'+icons.clock+' '+b.time+'</span></div><p class="text-xs text-muted mt-1">'+b.notes+'</p></div><div style="text-align:right"><span class="text-sm font-medium" style="color:'+(statusColors[b.status]||'var(--fg)')+'">'+b.status.charAt(0).toUpperCase()+b.status.slice(1)+'</span>'+(b.status==='pending'?'<br><button class="text-xs text-destructive" style="margin-top:4px">Cancel</button>':'')+'</div></div>';
+  });
+  cards+='</div>';
+  return '<div class="bookings-page"><div class="flex justify-between mb-6"><div><h1 class="text-2xl font-bold">My Bookings</h1><p class="text-sm text-muted">'+mockBookings.length+' total bookings</p></div><button class="btn btn-primary btn-sm flex items-center gap-2">'+icons.plus+' New Booking</button></div>'+tabsHtml+cards+'</div>';
+}
+
+// ==================== DASHBOARD ====================
+function renderDashboard(){
+  const stats=[{label:'Total Posts',value:'7',change:'+12%',icon:'barchart'},{label:'Followers',value:'128',change:'+8%',icon:'users'},{label:'Following',value:'256',change:'+3%',icon:'heart'},{label:'Bookings',value:'3',change:'+15%',icon:'calendar'},{label:'Messages',value:'2',change:'+5',icon:'message'},{label:'Profile Views',value:'1247',change:'+22%',icon:'eye'}];
+  let statsHtml='<div class="stats-grid">';
+  stats.forEach(s=>{statsHtml+='<div class="stat-card"><div class="flex justify-between mb-2"><span style="color:var(--primary)">'+icons[s.icon]+'</span><span class="text-xs font-medium" style="color:var(--verified)">'+s.change+'</span></div><p class="stat-val">'+s.value+'</p><p class="text-xs text-muted">'+s.label+'</p></div>'});
+  statsHtml+='</div>';
+
+  const activity=['Amina Kamau liked your post|5m ago','New booking confirmed with SparkleClean|1h ago','Vivian Njeri started following you|2h ago','Brian Mutua commented on your post|3h ago','Your post reached 500 likes!|5h ago','New message from Cynthia Akinyi|6h ago'];
+  let actHtml='<div class="card"><h2 class="font-semibold mb-4">Recent Activity</h2><div class="space-y-3">';
+  activity.forEach(a=>{const[t,time]=a.split('|');actHtml+='<div class="flex items-start gap-3"><span style="width:8px;height:8px;border-radius:50%;background:var(--primary);margin-top:6px;flex-shrink:0"></span><div><p class="text-sm">'+t+'</p><p class="text-xs text-muted">'+time+'</p></div></div>'});
+  actHtml+='</div></div>';
+
+  const top=mockUsers.filter(u=>u.role==='provider'||u.role==='agency').sort((a,b)=>(b.rating||0)-(a.rating||0)).slice(0,5);
+  let topHtml='<div class="card"><h2 class="font-semibold mb-4">Top Providers This Week</h2><div class="space-y-3">';
+  top.forEach((p,i)=>{topHtml+='<a href="#/provider/'+p.id+'" class="near-item"><span class="text-sm font-bold text-muted" style="width:24px">#'+(i+1)+'</span><img src="'+p.avatar+'"><div class="flex-1"><p class="text-sm font-medium">'+p.displayName+'</p><p class="text-xs text-primary">'+p.profession+'</p></div><span class="text-sm" style="color:var(--pending)">'+icons.star+' '+p.rating+'</span></a>'});
+  topHtml+='</div></div>';
+
+  return '<div class="dashboard-page"><div class="mb-6"><h1 class="text-2xl font-bold">Dashboard</h1><p class="text-sm text-muted">Welcome back, '+currentUser.displayName+'!</p></div>'+statsHtml+'<div class="dash-grid">'+actHtml+topHtml+'</div></div>';
+}
+
+// ==================== MESSENGER ====================
+function renderMessenger(){
+  const convs=[{name:'Amina Kamau',avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee0',lastMsg:'The pipe repair is done!',time:'2m',unread:2},{name:'Esther Ochieng',avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee4',lastMsg:'See you on Saturday',time:'1h',unread:0},{name:'Brian Mutua',avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=redbee1',lastMsg:'Quotation sent',time:'3h',unread:1}];
+  let list='<div class="messenger-list"><div class="header">Messages</div>';
+  convs.forEach(c=>{list+='<button class="conv-item"><img src="'+c.avatar+'"><div class="flex-1 min-w-0"><div class="flex justify-between"><span class="text-sm font-medium">'+c.name+'</span><span style="font-size:10px" class="text-muted">'+c.time+'</span></div><p class="text-xs text-muted truncate">'+c.lastMsg+'</p></div>'+(c.unread?'<span class="conv-unread">'+c.unread+'</span>':'')+'</button>'});
+  list+='</div>';
+  return '<div class="messenger-page">'+list+'<div class="messenger-empty">Select a conversation to start messaging</div></div>';
+}
+
+// ==================== MY PROFILE ====================
+function renderMyProfile(){
+  const u=currentUser;
+  const roleBadge=u.role==='agency'?'badge-agency':u.role==='provider'?'badge-provider':'';
+  return '<div class="profile-page"><div class="card"><div class="profile-header"><img src="'+u.avatar+'"><div><h1 class="text-xl font-bold">'+u.displayName+'</h1><p class="text-sm text-muted">'+u.username+'</p><p class="text-xs text-muted mt-1">Code: <span class="font-mono">'+u.uniqueCode+'</span></p><p class="text-xs text-muted flex items-center gap-1">'+icons.mappin+' '+u.location+'</p><span class="badge '+(roleBadge||'')+'" style="margin-top:8px;display:inline-block;'+(roleBadge?'':'background:var(--secondary);color:var(--muted-fg)')+'">'+u.role.toUpperCase()+'</span></div></div><div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)"><p class="text-sm text-muted">'+u.about+'</p></div>'+(u.availability?'<div class="mt-3"><span class="text-xs" style="background:var(--secondary);padding:4px 12px;border-radius:4px;color:var(--muted-fg)">'+icons.clock+' '+(u.workingHours||u.availability)+'</span></div>':'')+'</div></div>';
+}
+
+// ==================== SETTINGS ====================
+function renderSettings(){
+  const sections=[{label:'Account',icon:'user'},{label:'Notifications',icon:'bell'},{label:'Privacy & Security',icon:'shield'},{label:'Appearance',icon:'palette'},{label:'Language & Region',icon:'globe'},{label:'Safety',icon:'alert'},{label:'Billing & Plans',icon:'creditcard'},{label:'Help & Support',icon:'help'}];
+  let nav='<div class="settings-nav">';
+  sections.forEach(s=>{nav+='<button onclick="showSettingsSection(\''+s.label+'\')">'+icons[s.icon]+' '+s.label+'</button>'});
+  nav+='<button class="logout" onclick="doLogout()">'+icons.logout+' Log Out</button></div>';
+
+  let content='<div class="settings-content" id="settings-content"><div style="display:flex;align-items:center;justify-content:center;height:100%"><p class="text-muted">Select a section to configure</p></div></div>';
+  return '<div class="settings-page"><h1 class="text-2xl font-bold mb-6">Settings</h1><div class="settings-layout">'+nav+content+'</div></div>';
+}
+
+function showSettingsSection(label){
+  const el=document.getElementById('settings-content');if(!el)return;
+  document.querySelectorAll('.settings-nav button').forEach(b=>{b.classList.remove('active');if(b.textContent.trim().startsWith(label.split(' ')[0]))b.classList.add('active')});
+  if(label==='Account'){
+    el.innerHTML='<h2 class="text-lg font-semibold mb-4">Account</h2><div class="space-y-4"><div><label class="text-sm text-muted">Username</label><p>'+currentUser.username+'</p></div><div><label class="text-sm text-muted">Unique Code</label><p class="font-mono">'+currentUser.uniqueCode+'</p></div><div><label class="text-sm text-muted">Role</label><p>'+currentUser.role.charAt(0).toUpperCase()+currentUser.role.slice(1)+'</p></div></div>';
+  } else if(label==='Billing & Plans'){
+    el.innerHTML='<h2 class="text-lg font-semibold mb-4">Billing & Plans</h2><div class="space-y-4"><div class="p-4" style="background:var(--secondary);border-radius:8px"><h3 class="font-medium mb-1">Current Plan</h3><p class="text-sm text-muted">Free User</p></div><div class="p-4" style="border:1px solid var(--border);border-radius:8px"><div class="flex justify-between items-center"><div><h4 class="font-medium">Provider</h4><p class="text-sm text-muted">KES 500/month (28 days)</p></div><button class="btn btn-primary btn-sm">Upgrade</button></div></div><div class="p-4" style="border:1px solid var(--border);border-radius:8px"><div class="flex justify-between items-center"><div><h4 class="font-medium">Agency</h4><p class="text-sm text-muted">KES 1,000/month (28 days)</p></div><button class="btn btn-primary btn-sm">Upgrade</button></div></div></div>';
+  } else {
+    el.innerHTML='<h2 class="text-lg font-semibold mb-4">'+label+'</h2><p class="text-muted text-sm">Settings for '+label+' coming soon.</p>';
+  }
+}
+
+function doLogout(){currentUser=null;isAuthenticated=false;navigate('/login')}
+
+// ==================== PROVIDER PROFILE ====================
+function renderProviderProfile(id){
+  const p=getUserById(id);
+  if(!p)return '<div style="display:flex;align-items:center;justify-content:center;height:384px"><p class="text-muted">Provider not found</p></div>';
+  const isExpired=!p.subscriptionActive;
+  const canView=!isExpired;
+  const services=mockServices.filter(s=>s.providerId===p.id);
+  const roleBadge=p.role==='agency'?'badge-agency':'badge-provider';
+
+  let header='<div class="card mb-4"><div class="profile-header"><div class="relative"><img src="'+p.avatar+'">'+(p.isOnline?'<span class="online-dot" style="border-color:var(--card)"></span>':'')+'</div><div class="flex-1"><div class="flex items-center gap-2 mb-1"><h1 class="text-xl font-bold">'+p.displayName+'</h1>'+(p.isVerified?'<span style="color:var(--verified)">'+icons.check+'</span>':'')+'<span class="badge '+roleBadge+'">'+p.role.toUpperCase()+'</span></div><p class="text-sm text-primary">'+p.profession+'</p><div class="flex items-center gap-4 mt-2 text-sm text-muted"><span style="color:var(--pending)">'+icons.star+' '+p.rating+' ('+p.reviewCount+' reviews)</span><span>'+icons.mappin+' '+p.location+'</span><span>'+icons.clock+' '+(p.workingHours||'Not set')+'</span></div><p class="text-xs text-muted mt-1">Code: <span class="font-mono">'+p.uniqueCode+'</span></p>'+(isExpired?'<div class="mt-2 p-2" style="background:hsl(0,84%,60%,0.1);border-radius:6px;font-size:12px;color:var(--destructive);display:flex;align-items:center;gap:8px">'+icons.lock+' Subscription expired — limited profile view</div>':'')+'</div></div>';
+
+  if(canView){
+    header+='<div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);display:flex;gap:8px"><button class="btn btn-primary btn-sm flex-1">Follow</button>'+(p.phone?'<button class="btn btn-outline btn-sm flex items-center gap-1">'+icons.phone+' Call</button>':'')+(p.whatsapp?'<button class="btn btn-outline btn-sm">WhatsApp</button>':'')+'<button class="btn btn-outline btn-sm flex items-center gap-1">'+icons.msgsq+' DM</button><button class="btn btn-outline btn-sm flex items-center gap-1">'+icons.video+' Video</button></div>';
+  } else {
+    header+='<div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)"><p class="text-sm text-muted flex items-center gap-2">'+icons.lock+' Contact details hidden — provider subscription expired</p></div>';
+  }
+  header+='</div>';
+
+  let tabs='<div class="profile-tabs"><button class="profile-tab active" onclick="showProfileTab(\'about\',\''+id+'\')">About</button><button class="profile-tab" onclick="showProfileTab(\'photos\',\''+id+'\')">Photos</button><button class="profile-tab" onclick="showProfileTab(\'services\',\''+id+'\')">Services</button><button class="profile-tab" onclick="showProfileTab(\'calendar\',\''+id+'\')">Calendar</button><button class="profile-tab" onclick="showProfileTab(\'gifts\',\''+id+'\')">Gifts</button></div>';
+
+  let tabContent='<div class="card" id="profile-tab-content">'+renderProfileAbout(p,canView)+'</div>';
+
+  return '<div class="profile-page">'+header+tabs+tabContent+'</div>';
+}
+
+function renderProfileAbout(p,canView){
+  let html='<h3 class="font-semibold mb-2">About</h3><p class="text-sm text-muted">'+p.about+'</p><div class="info-grid"><div class="info-box"><p class="label">Availability</p><p class="value">'+(p.availability==='24h'?'24 Hours':p.availability==='evening'?'Evening / Night':'12 Hours')+'</p></div><div class="info-box"><p class="label">Working Hours</p><p class="value">'+p.workingHours+'</p></div><div class="info-box"><p class="label">Location</p><p class="value">'+p.location+'</p></div><div class="info-box"><p class="label">Coordinates</p><p class="value font-mono">'+p.latitude.toFixed(4)+', '+p.longitude.toFixed(4)+'</p></div></div>';
+  if(canView&&p.email){html+='<div class="mt-4 space-y-2"><h4 class="text-sm font-medium">Contact Info</h4><p class="text-sm text-muted flex items-center gap-2">'+icons.phone+' '+p.phone+'</p><p class="text-sm text-muted flex items-center gap-2">'+icons.mail+' '+p.email+'</p></div>'}
+  return html;
+}
+
+function showProfileTab(tab,id){
+  const p=getUserById(id);if(!p)return;
+  const canView=p.subscriptionActive;
+  document.querySelectorAll('.profile-tab').forEach(b=>{b.classList.remove('active');if(b.textContent.toLowerCase()===tab)b.classList.add('active')});
+  const el=document.getElementById('profile-tab-content');if(!el)return;
+
+  if(tab==='about'){el.innerHTML=renderProfileAbout(p,canView)}
+  else if(tab==='photos'){
+    if(canView){
+      el.innerHTML='<div class="photos-grid">'+p.photos.map(ph=>'<img src="'+ph+'">').join('')+'</div>';
+    } else {el.innerHTML='<div class="lock-msg">'+icons.lock+'<p class="text-sm mt-2">Photos hidden — subscription expired</p></div>'}
+  }
+  else if(tab==='services'){
+    const svcs=mockServices.filter(s=>s.providerId===p.id);
+    if(svcs.length){el.innerHTML=svcs.map(s=>'<div class="service-item"><img src="'+s.image+'"><div class="flex-1"><h4 class="font-medium">'+s.name+'</h4><p class="text-xs text-muted">'+s.description+'</p></div><div style="text-align:right"><p class="font-semibold text-primary">KES '+s.price.toLocaleString()+'</p><button class="btn btn-primary btn-sm mt-1">Book</button></div></div>').join('')}
+    else{el.innerHTML='<p class="text-sm text-muted">No services listed</p>'}
+  }
+  else if(tab==='calendar'){
+    let cal='<h3 class="font-semibold mb-3">Booking Calendar</h3><div class="calendar-grid">';
+    ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].forEach(d=>{cal+='<div class="cal-header">'+d+'</div>'});
+    for(let i=1;i<=28;i++){
+      const booked=[5,12,15,22].includes(i);const today=i===25;
+      cal+='<div class="cal-day'+(today?' today':'')+(booked?' booked':'')+'">'+i+'</div>';
+    }
+    cal+='</div><div class="flex gap-4 text-xs text-muted"><span class="flex items-center gap-1"><span style="width:12px;height:12px;border-radius:4px;background:var(--primary);display:inline-block"></span> Today</span><span class="flex items-center gap-1"><span style="width:12px;height:12px;border-radius:4px;background:hsl(45,93%,58%,0.3);display:inline-block"></span> Booked</span><span class="flex items-center gap-1"><span style="width:12px;height:12px;border-radius:4px;background:var(--secondary);display:inline-block"></span> Available</span></div><div class="mt-4 p-3" style="background:var(--secondary);border-radius:8px"><p class="text-sm font-medium">Booking Types</p><div class="flex gap-3 mt-2"><span class="badge badge-provider">Incall</span><span class="badge badge-agency">Outcall</span></div></div>';
+    el.innerHTML=cal;
+  }
+  else if(tab==='gifts'){
+    let html='<h3 class="font-semibold mb-3 flex items-center gap-2"><span style="color:var(--primary)">'+icons.gift+'</span> Reward Tiers</h3>';
+    if(p.gifts&&p.gifts.length){
+      html+=p.gifts.map(g=>'<div class="gift-tier'+(g.active?' active':'')+'"><div class="flex justify-between"><div><p class="font-medium">'+g.giftType+'</p><p class="text-xs text-muted">'+g.description+'</p></div><div style="text-align:right"><p class="text-sm font-bold text-primary">'+g.milestone+' bookings</p><span class="badge '+(g.active?'badge-verified':'')+'" style="'+(g.active?'':'background:var(--muted);color:var(--muted-fg)')+'">'+( g.active?'Active':'Inactive')+'</span></div></div></div>').join('');
+    } else {html+='<p class="text-sm text-muted">No rewards configured</p>'}
+    el.innerHTML=html;
+  }
+}
+
+// ==================== AUTH ====================
+function renderLogin(){
+  return '<div class="auth-page"><div class="auth-card"><div class="logo"><div class="logo-icon" style="width:32px;height:32px;border-radius:6px;background:var(--primary);display:flex;align-items:center;justify-content:center;color:var(--primary-fg);font-size:14px;font-weight:700">RB</div><span style="font-size:20px;font-weight:700;color:var(--primary)">RedBee</span></div><h1>Welcome back</h1><p class="subtitle">Sign in to your account</p><div id="login-error" class="form-error hidden"></div><div class="form-group"><label>Username</label><input class="form-input" id="login-user" placeholder="@username"></div><div class="form-group"><label>Password</label><input class="form-input" id="login-pass" type="password" placeholder="Min 8 characters"></div><button class="btn btn-primary w-full" style="height:40px" onclick="handleLogin()">Sign In</button><div class="text-center mt-4"><button class="text-sm text-primary" onclick="demoLogin()">Continue as Demo User</button></div><p class="text-sm text-muted text-center mt-4">Don\'t have an account? <a href="#/register" class="text-primary">Register</a></p></div></div>';
+}
+
+function renderRegister(){
+  return '<div class="auth-page"><div class="auth-card wide"><div class="logo"><div class="logo-icon" style="width:32px;height:32px;border-radius:6px;background:var(--primary);display:flex;align-items:center;justify-content:center;color:var(--primary-fg);font-size:14px;font-weight:700">RB</div><span style="font-size:20px;font-weight:700;color:var(--primary)">RedBee</span></div><h1>Create Account</h1><p class="subtitle" id="reg-step-label">Step 1 of 2</p><div id="reg-errors" class="form-error hidden"></div><div id="reg-step1"><div class="form-group"><label>Account Type</label><div class="role-grid"><button class="role-btn selected" onclick="selectRole(\'user\',this)"><p class="name">Regular User</p><p class="desc">Browse and book services</p><p class="price">Free</p></button><button class="role-btn" onclick="selectRole(\'provider\',this)"><p class="name">Provider</p><p class="desc">Offer your services</p><p class="price">KES 500/mo</p></button><button class="role-btn" onclick="selectRole(\'agency\',this)"><p class="name">Agency</p><p class="desc">Manage a team</p><p class="price">KES 1,000/mo</p></button></div></div><div class="form-group"><label>Username (starts with @, lowercase start)</label><input class="form-input" id="reg-username" placeholder="@yourname"></div><div class="form-group"><label>Display Name</label><input class="form-input" id="reg-display" placeholder="Your Name"></div><div class="form-group"><label>Password (8+ chars, must include letters)</label><input class="form-input" id="reg-pass" type="password" placeholder="••••••••"></div><button class="btn btn-primary w-full" style="height:40px" onclick="regStep1()">Next</button></div><div id="reg-step2" class="hidden"><div class="form-group"><label>Location</label><input class="form-input" id="reg-location" placeholder="e.g. Nairobi CBD"></div><div class="form-group"><div class="coord-grid"><div><label>Latitude</label><input class="form-input" id="reg-lat" type="number" step="0.0001" value="-1.2921"></div><div><label>Longitude</label><input class="form-input" id="reg-lng" type="number" step="0.0001" value="36.8219"></div></div></div><div class="form-group"><label>About</label><textarea class="form-input" id="reg-about" placeholder="Tell us about yourself..."></textarea></div><div id="provider-fields" class="hidden"><div class="form-group"><label>Phone (required for providers)</label><input class="form-input" id="reg-phone" placeholder="+254 7XX XXX XXX"></div><div class="form-group"><label>Email</label><input class="form-input" id="reg-email" type="email" placeholder="you@example.com"></div><div class="form-group"><label>WhatsApp</label><input class="form-input" id="reg-whatsapp" placeholder="+254 7XX XXX XXX"></div><div class="form-group"><label>Availability</label><div class="avail-btns"><button class="avail-btn" onclick="selectAvail(\'24h\',this)">24 Hours</button><button class="avail-btn" onclick="selectAvail(\'12h\',this)">12 Hours</button><button class="avail-btn" onclick="selectAvail(\'evening\',this)">Evening</button></div></div></div><div class="btn-row"><button class="btn btn-outline" style="height:40px" onclick="backToStep1()">Back</button><button class="btn btn-primary" style="height:40px" onclick="regStep2()">Create Account</button></div></div><p class="text-sm text-muted text-center mt-4">Already have an account? <a href="#/login" class="text-primary">Sign In</a></p></div></div>';
+}
+
+let regRole='user',regAvail='';
+function selectRole(role,btn){
+  regRole=role;
+  document.querySelectorAll('.role-btn').forEach(b=>b.classList.remove('selected'));
+  btn.classList.add('selected');
+}
+function selectAvail(a,btn){
+  regAvail=a;
+  document.querySelectorAll('.avail-btn').forEach(b=>b.classList.remove('selected'));
+  btn.classList.add('selected');
+}
+
+function regStep1(){
+  const u=document.getElementById('reg-username').value;
+  const p=document.getElementById('reg-pass').value;
+  const d=document.getElementById('reg-display').value;
+  const errs=[];
+  if(!u.startsWith('@')||!u.slice(1).match(/^[a-z]/)||u.length<4)errs.push('Username must start with @ followed by lowercase letter, min 3 chars after @');
+  if(p.length<8||!/[a-zA-Z]/.test(p))errs.push('Password must be 8+ chars with letters');
+  if(!d)errs.push('Display name required');
+  const errEl=document.getElementById('reg-errors');
+  if(errs.length){errEl.classList.remove('hidden');errEl.innerHTML=errs.map(e=>'<p>'+e+'</p>').join('');return}
+  errEl.classList.add('hidden');
+  document.getElementById('reg-step1').classList.add('hidden');
+  document.getElementById('reg-step2').classList.remove('hidden');
+  document.getElementById('reg-step-label').textContent='Step 2 of 2';
+  if(regRole==='provider'||regRole==='agency')document.getElementById('provider-fields').classList.remove('hidden');
+  else document.getElementById('provider-fields').classList.add('hidden');
+}
+
+function backToStep1(){
+  document.getElementById('reg-step2').classList.add('hidden');
+  document.getElementById('reg-step1').classList.remove('hidden');
+  document.getElementById('reg-step-label').textContent='Step 1 of 2';
+}
+
+let codeCounter=10;
+function genCode(){codeCounter++;return String(codeCounter).padStart(5,'0')+'ADQBCEFGHJKLMNPRSTVWXYZ'[codeCounter%23]}
+
+function regStep2(){
+  const loc=document.getElementById('reg-location').value;
+  const lat=parseFloat(document.getElementById('reg-lat').value);
+  const lng=parseFloat(document.getElementById('reg-lng').value);
+  const phone=(document.getElementById('reg-phone')||{}).value||'';
+  const errs=[];
+  if(!loc)errs.push('Location required');
+  if(isNaN(lat))errs.push('Latitude required');
+  if(isNaN(lng))errs.push('Longitude required');
+  if((regRole==='provider'||regRole==='agency')&&!phone)errs.push('Phone required for providers/agencies');
+  const errEl=document.getElementById('reg-errors');
+  if(errs.length){errEl.classList.remove('hidden');errEl.innerHTML=errs.map(e=>'<p>'+e+'</p>').join('');return}
+  currentUser={id:'user_'+Date.now(),uniqueCode:genCode(),username:document.getElementById('reg-username').value,displayName:document.getElementById('reg-display').value,role:regRole,avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed='+document.getElementById('reg-username').value,location:loc,latitude:lat,longitude:lng,about:document.getElementById('reg-about').value||'RedBee user',email:(document.getElementById('reg-email')||{}).value||'',phone:phone,whatsapp:(document.getElementById('reg-whatsapp')||{}).value||'',subscriptionActive:regRole==='user',availability:regAvail||'12h',workingHours:regAvail==='24h'?'24 Hours':regAvail==='evening'?'4:00 PM - 11:00 PM':'8:00 AM - 8:00 PM'};
+  isAuthenticated=true;
+  navigate('/');
+}
+
+function handleLogin(){
+  const u=document.getElementById('login-user').value;
+  const p=document.getElementById('login-pass').value;
+  if(!u||!p){const el=document.getElementById('login-error');el.classList.remove('hidden');el.innerHTML='<p>All fields required</p>';return}
+  demoLogin();
+}
+
+function demoLogin(){
+  currentUser={id:'demo',uniqueCode:'00000D',username:'@johndoe',displayName:'John Doe',role:'user',avatar:'https://api.dicebear.com/7.x/avataaars/svg?seed=johndoe',location:'Nairobi',latitude:-1.2921,longitude:36.8219,about:'RedBee user exploring services.',subscriptionActive:true};
+  isAuthenticated=true;
+  navigate('/');
+}
+
+// ==================== EVENT BINDING ====================
+function bindEvents(){}
+
+// ==================== INIT ====================
+window.addEventListener('hashchange',()=>{if(mapInstance){mapInstance.remove();mapInstance=null}render()});
+render();
+</script>
+</body>
+</html>
